@@ -73,18 +73,54 @@ Remove-Item $script:OpopFile -ErrorAction SilentlyContinue
 $dir = Join-Path $PSScriptRoot 'tmpexec'; New-Item -ItemType Directory $dir -Force | Out-Null
 opop add go $dir *>> $null
 
-# 1. Select:桩函数替掉 fzf,模拟选中第一行。用 $args 收参(5.1/7 一致),不用 begin/process/end
-function global:fzf { $script:fzfArgs = @($args); $input | Select-Object -First 1 }
+# 1. Select:桩函数替掉 fzf,模拟 --expect 输出(第 1 行=按下的键,第 2 行=选中行)。
+#    用 $args 收参(5.1/7 一致),不用 begin/process/end
+function global:fzf { $script:fzfArgs = @($args); $script:fzfKey; $input | Select-Object -First 1 }
+$script:fzfKey = ''
 $pick = Invoke-OpopSelect @(Get-OpopBookmarks)
-assert ($pick -eq 'go') 'select returns name'
-assert (($script:fzfArgs -join ' ') -match 'space:accept' -and ($script:fzfArgs -join ' ') -match 'left-click:accept') 'fzf binds space+left-click'
+assert ($pick -and $pick.name -eq 'go') 'select returns name'
+assert (($script:fzfArgs -join ' ') -match '--expect' -and ($script:fzfArgs -join ' ') -match 'space,delete') 'fzf --expect space,delete'
+assert (($script:fzfArgs -join ' ') -match 'left-click:accept') 'fzf binds left-click accept'
 assert (($script:fzfArgs -join ' ') -match '--reverse') 'fzf reverse layout'
+Remove-Item Function:\global:fzf
+
+# 1b. 空格 → 只 cd 不执行命令;回车 → cd + 执行
+$dirS = Join-Path $PSScriptRoot 'tmpspace'; New-Item -ItemType Directory $dirS -Force | Out-Null
+Save-OpopBookmarks @([pscustomobject]@{ name='sp'; path=$dirS })
+$marker = Join-Path $dirS 'ran.txt'
+$script:fzfKey = 'space'
+function global:fzf { $script:fzfKey; $input | Select-Object -First 1 }
+Push-Location $PSScriptRoot
+opop -c "[IO.File]::WriteAllText('$marker','ran')" *>> $null
+$cwdAfterSpace = (Get-Location).Path
+Pop-Location
+assert ($cwdAfterSpace -eq $dirS -and -not (Test-Path $marker)) 'space: cd only, no exec'
+# 回车(key='') → 执行
+$script:fzfKey = ''
+Push-Location $PSScriptRoot
+opop -c "[IO.File]::WriteAllText('$marker','ran')" *>> $null
+Pop-Location
+assert (Test-Path $marker) 'enter: cd + exec'
+Remove-Item Function:\global:fzf
+Remove-Item $dirS -Recurse -Force
+
+# 1c. Del → 直接移出收藏,不 cd 不执行
+Save-OpopBookmarks @([pscustomobject]@{ name='sp'; path=$dirS })
+$script:fzfKey = 'delete'
+function global:fzf { $script:fzfKey; $input | Select-Object -First 1 }
+Push-Location $PSScriptRoot
+opop *>> $null
+$cwdAfterDel = (Get-Location).Path
+Pop-Location
+assert (@(Get-OpopBookmarks).Count -eq 0) 'delete key: bookmark removed'
+assert ($cwdAfterDel -eq $PSScriptRoot) 'delete key: no cd'
 Remove-Item Function:\global:fzf
 
 # 2. 选中目录已缺失 → 不 cd
 Save-OpopBookmarks @([pscustomobject]@{ name='gone'; path='D:\no\such' })
+$script:fzfKey = ''
 $before = (Get-Location).Path
-function global:fzf { $input | Select-Object -First 1 }
+function global:fzf { $script:fzfKey; $input | Select-Object -First 1 }
 opop *>> $null
 assert ((Get-Location).Path -eq $before) 'missing dir: no cd'
 Remove-Item Function:\global:fzf
@@ -94,7 +130,8 @@ Remove-Item Function:\global:fzf
 #    不用 cmd /c … & …:& 在 PS 语法里是作业运算符,Invoke-Expression 里不可靠
 Save-OpopBookmarks @([pscustomobject]@{ name='go'; path=$dir })   # 用例 2 覆盖成了 gone,先恢复
 $marker = Join-Path $dir 'ran.txt'
-function global:fzf { $input | Select-Object -First 1 }
+$script:fzfKey = ''
+function global:fzf { $script:fzfKey; $input | Select-Object -First 1 }
 Push-Location $PSScriptRoot
 opop -c "[IO.File]::WriteAllText('$marker','ran'); [IO.File]::AppendAllText('$marker', [Environment]::NewLine + (Get-Location).Path)" *>> $null
 Pop-Location
@@ -107,7 +144,7 @@ Remove-Item $dir -Recurse -Force
 $dir2 = Join-Path $PSScriptRoot 'tmpmv'; New-Item -ItemType Directory $dir2 -Force | Out-Null
 Remove-Item $script:OpopFile -ErrorAction SilentlyContinue
 opop add pickme $dir2 *>> $null
-function global:fzf { $input | Select-Object -First 1 }
+function global:fzf { $script:fzfKey; $input | Select-Object -First 1 }
 Push-Location $PSScriptRoot
 opop mv *>> $null
 Pop-Location

@@ -47,8 +47,9 @@ function Invoke-OpopMv([string]$Name) {
     }
     # 当前目录未收藏 → 弹列表选一条移出
     if ($items.Count -eq 0) { Write-Host '收藏夹为空'; return }
-    $Name = Invoke-OpopSelect $items
-    if (-not $Name) { return }
+    $sel = Invoke-OpopSelect $items
+    if (-not $sel) { return }
+    $Name = $sel.name
     $items = @(Get-OpopBookmarks)
   }
   $keep = @($items | Where-Object { $_.name -ne $Name })
@@ -68,16 +69,22 @@ function Invoke-OpopList {
 function Invoke-OpopSelect([object[]]$Items) {
   if (-not (Get-Command fzf -ErrorAction SilentlyContinue)) { Write-Host '未找到 fzf,请先安装' -ForegroundColor Red; return $null }
   $lines = @($Items | ForEach-Object { '{0}  {1}' -f $_.name, $_.path })
-  # 鼠标键名是 left-click(fzf 0.5x+),不是 mouse;focus 事件会在上下键移动时触发,不能用来做 accept
-  $pick = $lines | fzf --height=40% --reverse --border --cycle `
-    --header '上下键 选择 · 空格/回车/鼠标 确定 · Esc 取消' `
-    --bind 'space:accept,left-click:accept' --prompt 'opop> '
-  if (-not $pick) { return $null }
+  # --expect 让空格/Del 不被 fzf 吃掉而是和选中行一起回传:第 1 行=按下的键(回车/鼠标点击为空),第 2 行=选中行
+  # 鼠标键名是 left-click(fzf 0.5x+),不是 mouse;focus 事件会在上下键移动时触发,不能绑 accept
+  # 5.1 默认 $OutputEncoding=us-ascii,管道喂给 fzf 时中文会变 ??,回来后按名反查必失败;临时切 UTF-8,用完恢复
+  $oe = $OutputEncoding; $co = [Console]::OutputEncoding
+  try {
+    $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+    $out = @($lines | fzf --height=40% --reverse --border --cycle `
+      --header '上下键 选择 · 空格 只进入 · 回车/鼠标 进入并执行 · Del 移出 · Esc 取消' `
+      --expect 'space,delete' --bind 'left-click:accept' --prompt 'opop> ')
+  } finally { $OutputEncoding = $oe; [Console]::OutputEncoding = $co }
+  if ($out.Count -lt 2) { return $null }
   # 按行首名字反查,不切字符串(名字/路径都可能含空格)
-  $name = ($pick -split '  ', 2)[0]
+  $name = ($out[1] -split '  ', 2)[0]
   $hit = @($Items | Where-Object { $_.name -eq $name })
   if ($hit.Count -eq 0) { return $null }
-  return $hit[0].name
+  return [pscustomobject]@{ key = $out[0]; name = $hit[0].name }
 }
 
 function global:opop {
@@ -93,11 +100,13 @@ function global:opop {
 
   $items = @(Get-OpopBookmarks)
   if ($items.Count -eq 0) { Write-Host '收藏夹为空,用 opop add 添加'; return }
-  $name = Invoke-OpopSelect $items
-  if (-not $name) { return }
-  $path = (@($items | Where-Object { $_.name -eq $name }))[0].path
+  $sel = Invoke-OpopSelect $items
+  if (-not $sel) { return }
+  if ($sel.key -eq 'delete') { Invoke-OpopMv $sel.name; return }
+  $path = (@($items | Where-Object { $_.name -eq $sel.name }))[0].path
   if (-not (Test-Path -LiteralPath $path)) { Write-Host "目录已不存在: $path" -ForegroundColor Red; return }
   Set-Location -LiteralPath $path
+  if ($sel.key -eq 'space') { return }
   if (-not $c) { $c = 'opencode' }
   Invoke-Expression $c
 }

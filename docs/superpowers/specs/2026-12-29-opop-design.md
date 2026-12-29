@@ -12,7 +12,7 @@
 
 **目标**
 - `opop add [名字] [路径]` 收藏;`opop mv [名字]` 移出收藏(**不删文件夹**)
-- `opop` 弹 fzf 列表,↑↓ 选择,空格或回车确定,**鼠标点击也能确定**,Esc 取消
+- `opop` 弹 fzf 列表,↑↓ 选择;**空格只进入目录,回车/鼠标左键进入并执行命令,Del 移出收藏**,Esc 取消
 - 选中后 `cd` 进目录并执行命令,默认 `opencode`;`-c '<命令>'` 可换成别的
 - pwsh 7 和 PowerShell 5.1 都能用(用户两个都在用)
 
@@ -63,8 +63,14 @@ opop list                 只打印列表,不弹 fzf
 
 - 输入每行:`<名字>  <路径>`(两个空格分隔),路径从行首列对齐
 - `--height=40% --reverse --border --cycle --header` 显示提示
-- `--bind 'space:accept,left-click:accept'`:空格、鼠标左键点击都确定;回车 fzf 默认确定。(**`mouse` 不是合法键名,fzf 0.68 报 `unsupported key: mouse` 直接退出;鼠标键名是 `left-click`**。`focus` 事件会在上下键移动时触发,不能绑 accept)
+- `--expect 'space,delete' --bind 'left-click:accept'`:
+  - **空格** → 只 cd 不执行命令
+  - **回车 / 鼠标左键点击** → cd 并执行命令(fzf `--expect` 输出第 1 行空 = 非 expect 键)
+  - **Del** → 按选中名字移出收藏,不 cd 不执行
+  - `--expect` 输出两行:第 1 行=按下的键(space/delete/空),第 2 行=选中行;`--filter` 模式只输一行(测试桩须模拟两行)
+  - **`mouse` 不是合法键名,fzf 0.68 报 `unsupported key: mouse` 直接退出;鼠标键名是 `left-click`**。`focus` 事件会在上下键移动时触发,不能绑 accept
 - Esc/Ctrl-C:fzf 返回空,opop 静默退出,不报错
+- **5.1 编码坑**:PowerShell 5.1 默认 `$OutputEncoding = us-ascii`,管道喂 fzf 时中文变 `??`,按名反查必失败(表现:选中后静默无反应)。调 fzf 前临时把 `$OutputEncoding` 和 `[Console]::OutputEncoding` 切 UTF-8,`finally` 恢复
 - **存储路径含空格**的名字/路径在列表里照常显示,选中后按「第一列名字」反查 JSON 拿路径,不靠切字符串
 
 ### 5.4 选中后的行为
