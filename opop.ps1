@@ -25,12 +25,12 @@ function Invoke-OpopAdd([string]$Name, [string]$Path) {
   # `opop add <路径>` 只给一个参数:若它是存在的目录,则视为路径而非名字
   if (-not $Path -and $Name -and (Test-Path -LiteralPath $Name -PathType Container)) { $Path = $Name; $Name = $null }
   if (-not $Path) { $Path = (Get-Location).Path }
-  if (-not (Test-Path -LiteralPath $Path -PathType Container)) { Write-Error "目录不存在: $Path"; return }
+  if (-not (Test-Path -LiteralPath $Path -PathType Container)) { Write-Host "目录不存在: $Path" -ForegroundColor Red; return }
   $Path = (Resolve-Path -LiteralPath $Path).ProviderPath
   if (-not $Name) { $Name = Split-Path -Leaf $Path }
   $items = @(Get-OpopBookmarks)
   $dup = @($items | Where-Object { $_.name -eq $Name })
-  if ($dup.Count -gt 0) { Write-Error "名字已存在: $Name ($($dup[0].path))"; return }
+  if ($dup.Count -gt 0) { Write-Host "名字已存在: $Name ($($dup[0].path))" -ForegroundColor Red; return }
   Save-OpopBookmarks ($items + [pscustomobject]@{ name = $Name; path = $Path })
   Write-Host "已收藏: $Name"
 }
@@ -52,7 +52,7 @@ function Invoke-OpopMv([string]$Name) {
     $items = @(Get-OpopBookmarks)
   }
   $keep = @($items | Where-Object { $_.name -ne $Name })
-  if ($keep.Count -eq $items.Count) { Write-Error "未收藏: $Name"; return }
+  if ($keep.Count -eq $items.Count) { Write-Host "未收藏: $Name" -ForegroundColor Red; return }
   Save-OpopBookmarks $keep
   Write-Host "已移出: $Name"
 }
@@ -66,11 +66,12 @@ function Invoke-OpopList {
 }
 
 function Invoke-OpopSelect([object[]]$Items) {
-  if (-not (Get-Command fzf -ErrorAction SilentlyContinue)) { Write-Error '未找到 fzf,请先安装'; return $null }
+  if (-not (Get-Command fzf -ErrorAction SilentlyContinue)) { Write-Host '未找到 fzf,请先安装' -ForegroundColor Red; return $null }
   $lines = @($Items | ForEach-Object { '{0}  {1}' -f $_.name, $_.path })
+  # 鼠标键名是 left-click(fzf 0.5x+),不是 mouse;focus 事件会在上下键移动时触发,不能用来做 accept
   $pick = $lines | fzf --height=40% --reverse --border --cycle `
     --header '上下键 选择 · 空格/回车/鼠标 确定 · Esc 取消' `
-    --bind 'space:accept,mouse:accept' --prompt 'opop> '
+    --bind 'space:accept,left-click:accept' --prompt 'opop> '
   if (-not $pick) { return $null }
   # 按行首名字反查,不切字符串(名字/路径都可能含空格)
   $name = ($pick -split '  ', 2)[0]
@@ -95,7 +96,7 @@ function global:opop {
   $name = Invoke-OpopSelect $items
   if (-not $name) { return }
   $path = (@($items | Where-Object { $_.name -eq $name }))[0].path
-  if (-not (Test-Path -LiteralPath $path)) { Write-Error "目录已不存在: $path"; return }
+  if (-not (Test-Path -LiteralPath $path)) { Write-Host "目录已不存在: $path" -ForegroundColor Red; return }
   Set-Location -LiteralPath $path
   if (-not $c) { $c = 'opencode' }
   Invoke-Expression $c

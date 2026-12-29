@@ -77,7 +77,7 @@ opop add go $dir *>> $null
 function global:fzf { $script:fzfArgs = @($args); $input | Select-Object -First 1 }
 $pick = Invoke-OpopSelect @(Get-OpopBookmarks)
 assert ($pick -eq 'go') 'select returns name'
-assert (($script:fzfArgs -join ' ') -match 'space:accept' -and ($script:fzfArgs -join ' ') -match 'mouse:accept') 'fzf binds space+mouse'
+assert (($script:fzfArgs -join ' ') -match 'space:accept' -and ($script:fzfArgs -join ' ') -match 'left-click:accept') 'fzf binds space+left-click'
 assert (($script:fzfArgs -join ' ') -match '--reverse') 'fzf reverse layout'
 Remove-Item Function:\global:fzf
 

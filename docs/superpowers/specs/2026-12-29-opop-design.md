@@ -63,7 +63,7 @@ opop list                 只打印列表,不弹 fzf
 
 - 输入每行:`<名字>  <路径>`(两个空格分隔),路径从行首列对齐
 - `--height=40% --reverse --border --cycle --header` 显示提示
-- `--bind 'space:accept,mouse:accept'`:空格、鼠标点击都确定;回车 fzf 默认确定
+- `--bind 'space:accept,left-click:accept'`:空格、鼠标左键点击都确定;回车 fzf 默认确定。(**`mouse` 不是合法键名,fzf 0.68 报 `unsupported key: mouse` 直接退出;鼠标键名是 `left-click`**。`focus` 事件会在上下键移动时触发,不能绑 accept)
 - Esc/Ctrl-C:fzf 返回空,opop 静默退出,不报错
 - **存储路径含空格**的名字/路径在列表里照常显示,选中后按「第一列名字」反查 JSON 拿路径,不靠切字符串
 
