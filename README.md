@@ -67,3 +67,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File test\opop.Test.ps1
 ```
 
 改完记得 `Copy-Item opop.ps1 "$env:USERPROFILE\.config\opop\opop.ps1" -Force` 并保持 UTF-8 BOM。
+
+## License
+
+[MIT](LICENSE)
